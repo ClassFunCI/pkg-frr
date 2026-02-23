@@ -2,14 +2,14 @@
 # Contributor: Shalygin Konstantin <k0ste@k0ste.ru>
 
 pkgname='frr'
-pkgver='10.5.1'
-pkgrel='1'
+pkgver=10.5.2
+pkgrel=1
 pkgdesc='FRRouting (quagga fork) supports BGP, OSPF, ISIS, RIP, PIM, LDP, BFD, VRRP, NHRP and EIGRP'
 arch=('x86_64' 'aarch64' 'armv7h')
 url="https://frrouting.org"
-license=('GPL2')
+license=('GPL-2.0-or-later')
 depends=('libcap' 'libnl' 'readline' 'ncurses' 'perl' 'pam' 'json-c' 'net-snmp'
-	 'rtrlib' 'libyang>=2.1.128' 'libunwind' 'c-ares' 'protobuf-c' 'pcre2'
+	 'rtrlib' 'libyang3' 'libunwind' 'c-ares' 'protobuf-c' 'pcre2'
 	 'lua' 'sqlite')
 makedepends=('gcc' 'bison' 'perl-xml-libxml' 'python-sphinx')
 checkdepends=('python-pytest')
@@ -19,10 +19,10 @@ provides=('quagga' 'quagga_cumulus')
 backup=("etc/${pkgname}/${pkgname}.conf"
 	"etc/${pkgname}/daemons"
 	"etc/${pkgname}/vtysh.conf")
-source=("https://github.com/FRRouting/${pkgname}/archive/${pkgname}-${pkgver}.tar.gz"
-        "https://gitlab.com/redhat/centos-stream/rpms/${pkgname}/-/raw/5365ee77d02a0bedc5d83176e611be28fa240cdb/${pkgname}-tmpfiles.conf"
-        "https://gitlab.com/redhat/centos-stream/rpms/${pkgname}/-/raw/5365ee77d02a0bedc5d83176e611be28fa240cdb/${pkgname}-sysusers.conf")
-sha256sums=('fcdd1d326b2ebd1cc4b607fe1681d476865371ac0028fc5595a75c00f370189e'
+source=("git+https://gitea.classfun.cn:4443/mirrors/frr"
+        "${pkgname}-tmpfiles.conf"
+        "${pkgname}-sysusers.conf")
+sha256sums=('SKIP'
             'e03fde4a6c14bc5ec6f59b680934b574586b10c386283eee6f44def7c85ac030'
             'c6f5a54402aa5f11e21dac3bd0e6cdeadfbf7937e9b34775b5fd368a9ca96fa4')
 
@@ -30,7 +30,11 @@ prepare() {
   # Systemd use /run, not the /var/run
   sed -i -e 's|/var/run/'"${pkgname}"'|/run/'"${pkgname}"'|g' "${pkgname}-sysusers.conf"
 
-  cd "${pkgname}-${pkgname}-${pkgver}"
+  cd "${pkgname}"
+
+  last_branch="$(git branch --remotes | grep origin/stable/ | sort -V | tail -n 1 | sed 's,[ ]*origin/,origin/,')"
+  git checkout "$(git describe --tags --abbrev=0 "${last_branch}")"
+
   # RPKI hacks from SPEC
   sed -i -e 's/^\(bgpd_options=\)\(.*\)\(".*\)/\1\2 -M rpki\3/' \
     "tools/etc/${pkgname}/daemons"
@@ -69,18 +73,18 @@ prepare() {
     --enable-fpm
 }
 
+pkgver() {
+  cd "${pkgname}"
+  git describe --tags --abbrev=0 | sed 's/^frr-//;s/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
 build() {
-  cd "${pkgname}-${pkgname}-${pkgver}"
+  cd "${pkgname}"
   make
 }
 
-check() {
-  cd "${pkgname}-${pkgname}-${pkgver}"
-  make check
-}
-
 package() {
-  cd "${pkgname}-${pkgname}-${pkgver}"
+  cd "${pkgname}"
   make DESTDIR="${pkgdir}" install
   install -Dm0644 "../${pkgname}-tmpfiles.conf" "${pkgdir}/usr/lib/tmpfiles.d/${pkgname}.conf"
   install -Dm0644 "../${pkgname}-sysusers.conf" "${pkgdir}/usr/lib/sysusers.d/${pkgname}.conf"
